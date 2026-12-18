@@ -17,7 +17,7 @@ import asyncio
 from pathlib import Path
 from typing import Optional
 
-from nepher_core.api import TournamentAPI, Tournament
+from nepher_core.api import TournamentAPI, Tournament, PlatformUnavailableError
 from nepher_core.config import ValidatorConfig
 from nepher_core.config.loader import load_config
 from nepher_core.wallet import load_wallet, get_hotkey
@@ -172,7 +172,9 @@ class ValidatorOrchestrator:
 
         while True:
             try:
-                tournaments = await self._get_active_tournaments()
+                tournaments = await self.api.get_active_tournaments(
+                    subnet=True, raise_on_unavailable=True
+                )
                 self.state.prune({str(t.id) for t in tournaments})
 
                 if tournaments:
@@ -184,6 +186,12 @@ class ValidatorOrchestrator:
                     logger.info("[weights] no active tournaments — burning on UID 0")
 
                 await self._weight_setter.set_combined_weights(tournaments)
+            except PlatformUnavailableError as e:
+                logger.warning(f"[weights] {e}")
+                try:
+                    await self._weight_setter.set_outage_weights()
+                except Exception as e:
+                    logger.error(f"Outage weight setting failed: {e}", exc_info=True)
             except Exception as e:
                 logger.error(f"Weight loop error: {e}", exc_info=True)
 

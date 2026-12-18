@@ -211,6 +211,24 @@ class TestWeightDistribution:
         assert dist[10] == pytest.approx(0.01)
         assert dist[DEFAULT_BURN_UID] == pytest.approx(0.99)
 
+    @pytest.mark.asyncio
+    async def test_outage_weights(self):
+        from unittest.mock import AsyncMock, MagicMock
+
+        pytest.importorskip("bittensor")
+        from validator.reward.weight_setter import WeightSetter
+
+        setter = WeightSetter.__new__(WeightSetter)
+        setter._get_metagraph = MagicMock(return_value="mg")
+        setter._set_weight_distribution = AsyncMock()
+
+        await setter.set_outage_weights()
+
+        weight_map, metagraph = setter._set_weight_distribution.await_args.args
+        assert weight_map == {2: 0.70, 9: 0.20, 38: 0.10}
+        assert sum(weight_map.values()) == pytest.approx(1.0)
+        assert metagraph == "mg"
+
 
 # ---------------------------------------------------------------------------
 # State manager

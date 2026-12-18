@@ -1,5 +1,6 @@
 """Tests for the Tournament API client."""
 
+import httpx
 import pytest
 from unittest.mock import AsyncMock, MagicMock, patch
 from pathlib import Path
@@ -10,6 +11,7 @@ from nepher_core.api.exceptions import (
     APIError,
     AuthenticationError,
     NotFoundError,
+    PlatformUnavailableError,
 )
 
 
@@ -74,6 +76,36 @@ class TestTournamentAPI:
             tournament = await api.get_active_tournament()
             
             assert tournament is None
+
+    @pytest.mark.asyncio
+    async def test_get_active_tournaments_5xx_returns_empty_by_default(self, api):
+        with patch.object(api, "_request", new_callable=AsyncMock) as mock_request:
+            mock_request.side_effect = APIError("Bad Gateway", status_code=502)
+
+            assert await api.get_active_tournaments() == []
+
+    @pytest.mark.asyncio
+    async def test_get_active_tournaments_5xx_raises_when_requested(self, api):
+        with patch.object(api, "_request", new_callable=AsyncMock) as mock_request:
+            mock_request.side_effect = APIError("Bad Gateway", status_code=502)
+
+            with pytest.raises(PlatformUnavailableError):
+                await api.get_active_tournaments(raise_on_unavailable=True)
+
+    @pytest.mark.asyncio
+    async def test_get_active_tournaments_unreachable_raises_when_requested(self, api):
+        with patch.object(api, "_request", new_callable=AsyncMock) as mock_request:
+            mock_request.side_effect = httpx.ConnectError("connection refused")
+
+            with pytest.raises(PlatformUnavailableError):
+                await api.get_active_tournaments(raise_on_unavailable=True)
+
+    @pytest.mark.asyncio
+    async def test_get_active_tournaments_404_still_empty_when_requested(self, api):
+        with patch.object(api, "_request", new_callable=AsyncMock) as mock_request:
+            mock_request.side_effect = NotFoundError("none", status_code=404)
+
+            assert await api.get_active_tournaments(raise_on_unavailable=True) == []
 
     @pytest.mark.asyncio
     async def test_get_pending_agents(self, api):

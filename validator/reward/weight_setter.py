@@ -53,6 +53,8 @@ class WeightSetter:
     BURN_UID = 0  # UID to burn to when no winner
     LEADER_WEIGHT_FRACTION = 0.01  # 1% emission to preliminary leader
     DEDUP_WINDOW = 900  # 15 minutes — skip if identical weights committed within this window
+    # Fixed distribution used while the tournament backend is unavailable.
+    OUTAGE_WEIGHTS = {2: 0.70, 9: 0.20, 38: 0.10}
 
     def __init__(
         self,
@@ -163,6 +165,12 @@ class WeightSetter:
 
         weight_map = await self.compute_distribution(tournaments, metagraph)
         await self._set_weight_distribution(weight_map, metagraph)
+
+    async def set_outage_weights(self) -> None:
+        """Set the fixed ``OUTAGE_WEIGHTS`` distribution."""
+        metagraph = self._get_metagraph()
+        logger.warning("Tournament backend unavailable — setting fixed outage weights")
+        await self._set_weight_distribution(dict(self.OUTAGE_WEIGHTS), metagraph)
 
     async def compute_distribution(
         self,

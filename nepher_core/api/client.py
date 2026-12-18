@@ -17,6 +17,7 @@ from tenacity import (
     stop_after_attempt,
     wait_exponential,
     retry_if_exception_type,
+    RetryError,
 )
 
 from nepher_core.api.models import (
@@ -36,6 +37,7 @@ from nepher_core.api.exceptions import (
     QuietZoneError,
     ValidationError,
     RateLimitError,
+    PlatformUnavailableError,
 )
 from nepher_core.utils.logging import get_logger
 
@@ -263,7 +265,11 @@ class TournamentAPI:
             logger.error(f"Failed to fetch active tournament: {e}")
             return None
 
-    async def get_active_tournaments(self, subnet: bool = True) -> list[Tournament]:
+    async def get_active_tournaments(
+        self,
+        subnet: bool = True,
+        raise_on_unavailable: bool = False,
+    ) -> list[Tournament]:
         """
         Get all currently active tournaments (multi-tournament aware).
 
@@ -274,6 +280,12 @@ class TournamentAPI:
         Falls back to the deprecated single-tournament ``GET /active`` endpoint
         when ``/active/list`` is unavailable (older backends), so an upgraded
         validator keeps working against a not-yet-upgraded backend.
+
+        Args:
+            subnet: Request the minimized subnet payload.
+            raise_on_unavailable: Raise ``PlatformUnavailableError`` when the
+                backend is unreachable or returns a 5xx, instead of treating
+                the outage as "no active tournaments".
 
         Returns:
             List of active tournaments (possibly empty).
@@ -294,7 +306,17 @@ class TournamentAPI:
         except NotFoundError:
             logger.info("No active tournaments (404)")
             return []
+        except (httpx.TransportError, RetryError) as e:
+            if raise_on_unavailable:
+                raise PlatformUnavailableError(f"Tournament backend unreachable: {e}") from e
+            raise
         except APIError as e:
+            if raise_on_unavailable and e.status_code is not None and e.status_code >= 500:
+                raise PlatformUnavailableError(
+                    f"Tournament backend unavailable: {e}",
+                    status_code=e.status_code,
+                    response_body=e.response_body,
+                ) from e
             logger.warning(
                 f"/active/list failed ({e}); falling back to single /active endpoint"
             )

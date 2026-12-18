@@ -18,6 +18,7 @@ from nepher_core.api.exceptions import (
     QuietZoneError,
     ValidationError,
     RateLimitError,
+    PlatformUnavailableError,
 )
 
 __all__ = [
@@ -36,5 +37,6 @@ __all__ = [
     "QuietZoneError",
     "ValidationError",
     "RateLimitError",
+    "PlatformUnavailableError",
 ]
 

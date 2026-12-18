@@ -60,3 +60,9 @@ class QuietZoneError(APIError):
 
     pass
 
+
+class PlatformUnavailableError(APIError):
+    """Raised when the tournament backend is unreachable or returns a 5xx."""
+
+    pass
+
